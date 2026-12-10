@@ -1,0 +1,160 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official Kapowarr image
+    # (mrcas/kapowarr on Docker
+    # Hub), version-pinned to
+    # the v1.3.2 tag for amd64
+    # and arm64 (verified from
+    # the Docker Hub and
+    # registry APIs), not
+    # latest. The image is
+    # bundled unmodified.
+    # Kapowarr is GPL-3.0
+    # licensed, bundled
+    # dependencies under their
+    # own licences, and the
+    # Kapowarr name is a
+    # trademark of its owner
+    # (see the .lang, disclosed
+    # in all 26 languages). It
+    # builds and manages a
+    # comic book library in one
+    # container on this one
+    # port, with an embedded
+    # SQLite database. No
+    # external database is
+    # used.
+    image: mrcas/kapowarr:v1.3.2
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # Official layout, all
+    # inside the TOS data
+    # folder: data/db holds
+    # the SQLite database
+    # (settings, the randomly
+    # generated API key and
+    # any credentials you
+    # configure),
+    # data/temp_downloads is
+    # the download staging
+    # folder and data/comics
+    # is the comic library;
+    # add /comics as the root
+    # folder in Kapowarr
+    # Settings after first
+    # start. Privacy: anyone
+    # who can read the app
+    # data folder can read the
+    # database, API key,
+    # configured credentials
+    # and comics; protect and
+    # back it up. Deleting the
+    # app data folder deletes
+    # the library and
+    # configuration (disclosed
+    # in all 26 languages).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data/db:/app/db
+      - /Volume1/DockerAppData/__APP_ID__/data/temp_downloads:/app/temp_downloads
+      - /Volume1/DockerAppData/__APP_ID__/data/comics:/comics
+    # Web interface only (5656
+    # inside the container) at
+    # http://<NAS>:18361/.
+    # Kapowarr has NO login by
+    # default (empty username
+    # and password, verified
+    # live) and no packaged
+    # password; the API key is
+    # generated randomly on
+    # first start and stored
+    # in the database. Set a
+    # username and password in
+    # Settings immediately
+    # after first start. The
+    # HTTP is unencrypted:
+    # anyone who can reach the
+    # port before you set a
+    # password has full
+    # control. Use it only on
+    # a trusted LAN and never
+    # expose it to the
+    # internet (see the .lang,
+    # disclosed in all 26
+    # languages). Only this
+    # one host port is
+    # published.
+    ports:
+      - "18361:5656"
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      # Upstream's documented
+      # file-permission ids:
+      # the image entrypoint
+      # starts as root, chowns
+      # the database, log and
+      # temp-download folders,
+      # then drops to this
+      # uid/gid via gosu.
+      - PUID=1000
+      - PGID=1000
+    # user: "0:0" is DELIBERATE
+    # and required for first
+    # start: the wrapper below
+    # must create and chown
+    # /comics (which the image
+    # entrypoint does not
+    # chown) and the image
+    # entrypoint must chown
+    # its folders; Kapowarr
+    # itself then runs as the
+    # unprivileged uid 1000,
+    # never as root. This
+    # root-start reason is
+    # disclosed in the .lang
+    # in all 26 languages and
+    # in the submission
+    # Remarks.
+    # Third-party API
+    # disclosure: metadata
+    # comes from ComicVine
+    # using your own API key,
+    # and indexer or download
+    # services are contacted
+    # only when you configure
+    # them, under your
+    # control; only download
+    # content you are legally
+    # entitled to. This is
+    # disclosed in the .lang
+    # in all 26 languages.
+    user: "0:0"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mkdir -p /comics
+        chown -R 1000:1000 /comics
+        exec /app/entrypoint.sh python3 /app/Kapowarr.py --LogFolder /app/logs
+    healthcheck:
+      # HTTP probe of / with
+      # the image's python3
+      # (no curl/wget in the
+      # image; verified live:
+      # exit 0 running, exit 1
+      # wrong port). Proxy
+      # variables are removed
+      # so they cannot divert
+      # the probe.
+      test: ["CMD", "python3", "-c", "import os,urllib.request; [os.environ.pop(k,None) for k in ('http_proxy','https_proxy','HTTP_PROXY','HTTPS_PROXY')]; urllib.request.urlopen('http://127.0.0.1:5656/',timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+x-app-meta:
+  web:
+    port: 18361
+    protocol: http
